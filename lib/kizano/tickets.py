@@ -57,29 +57,22 @@ COMMON_FIELDS = {
 
 class TicketNotFoundError(Exception):
     '''Exception raised when a JIRA ticket is not found or inaccessible.'''
-
     pass
 
 
 class FieldNotFoundError(Exception):
     '''Exception raised when a field is not found in a JIRA ticket.'''
-
     pass
 
 
-class FieldNotFoundError(Exception):
-    '''Exception raised when a field is not found in a JIRA ticket.'''
-
-    pass
-
-def getAtlassianSecrets():
+def getAtlassianSecrets() -> dict[str, str]:
     '''
     Gets the atlassian secrets from the environment.
     '''
     return {
-        'atlassian_url': os.getenv('ATLASSIAN_URL'),
-        'atlassian_user': os.getenv('ATLASSIAN_USER'),
-        'atlassian_token': os.getenv('ATLASSIAN_TOKEN'),
+        'atlassian_url': os.getenv('ATLASSIAN_URL', ''),
+        'atlassian_user': os.getenv('ATLASSIAN_USER', ''),
+        'atlassian_token': os.getenv('ATLASSIAN_TOKEN', ''),
     }
 
 # Module-level Singleton like method
@@ -421,7 +414,7 @@ class Ticket:
         self._load_ticket_data()
         ticket_fields = self._ticket_data.get('fields', {})
 
-        fields: Dict[str, Dict[str, Any]] = {
+        fields = {
             'id': self._ticket_data.get('id'),
             'key': self._ticket_data.get('key'),
             'comments': self._ticket_data.get('comments', []),
@@ -468,3 +461,39 @@ class Ticket:
         Representation of the ticket object.
         '''
         return f"Ticket('{self.ticket_id}')"
+
+
+def format_ticket(ticket: dict) -> None:
+  comments = "\n\n".join((
+    f"\x1b[4m{comment['author']['displayName']}\x1b[0m ({comment['created']}):\n{comment['body']}"
+  ) for comment in ticket['comments']) or '(No Comments)'
+
+  issue_links = "\n".join((
+    f"{link['type']['inward']} {link['inwardIssue']['key']} - "
+    f"\x1b[4m{link['inwardIssue']['fields']['issuetype']['name']}\x1b[0m "
+    f"{link['inwardIssue']['fields']['summary']} "
+    f"({link['inwardIssue']['fields']['status']['name']})"
+  ) for link in ticket['issuelinks']) or '(No Links)'
+
+  print(f'''\x1b[1mSummary\x1b[0m: {ticket['key']} - {ticket['summary']} ({ticket['status']['name']})
+
+\x1b[1mAssignee\x1b[0m: {ticket['assignee']['displayName']}
+\x1b[1mReporter\x1b[0m: {ticket['reporter']['displayName']}
+\x1b[1mLabels\x1b[0m: {", ".join(ticket['labels'])}
+\x1b[1mSprint\x1b[0m: {ticket['sprint'][0]['name']}
+\x1b[1mIssue Links\x1b[0m:
+{issue_links}
+
+
+\x1b[1mDescription\x1b[0m:
+{ticket['description']}
+
+\x1b[1mComments\x1b[0m:
+{comments}
+''')
+
+def tool() -> int:
+    '''
+    Tool entrypoint to parse args and interact with JIRA tickets.
+    '''
+    return 0
