@@ -8,6 +8,7 @@ dynamic = ["version"]
 requires-python = ">=3.12"
 dependencies = [
   "PyYAML>=6.0.4",
+  "requests>=2.34",
 ]
 authors = [
   {name = "Markizano Draconus", email = "markizano@markizano.net"},
@@ -39,6 +40,7 @@ log = "kizano.logger:syslogger"
 [dependency-groups]
 dev = [
   "pytest>=9.2",
+  "responses>=0.26",
 ]
 
 [tool.pytest.ini_options]
