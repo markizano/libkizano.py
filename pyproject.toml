@@ -38,6 +38,7 @@ Changelog = "https://github.com/markizano/libkizano.py/blob/master/CHANGELOG.md"
 [project.scripts]
 log = "kizano.logger:syslogger"
 jira_tool = "kizano.tickets.cli:main"
+jira_format = "kizano.tickets.formatter:main"
 
 [dependency-groups]
 dev = [
