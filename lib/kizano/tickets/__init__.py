@@ -2,6 +2,7 @@
 Jira helpers: a small REST client, the TicketSummary read model, Markdown to wiki markup
 conversion, and the jira_tool and jira_format commands.
 '''
+from kizano.tickets.admin import AdminClient, admin_token_from_env
 from kizano.tickets.client import (
     JiraClient,
     JiraConfigError,
@@ -24,6 +25,7 @@ from kizano.tickets.wiki import markdown_to_wiki
 
 __all__ = [
     'NA',
+    'AdminClient',
     'AttachmentSummary',
     'CommentSummary',
     'JiraClient',
@@ -34,6 +36,7 @@ __all__ = [
     'LinkSummary',
     'SubtaskSummary',
     'TicketSummary',
+    'admin_token_from_env',
     'credentials_from_env',
     'format_ticket',
     'get_ticket_summary',
