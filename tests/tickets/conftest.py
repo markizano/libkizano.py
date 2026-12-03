@@ -1,0 +1,99 @@
+'''Shared fixtures: credentials in the environment and a mocked Jira site with one issue.'''
+from collections.abc import Iterator
+
+import pytest
+import responses
+
+from kizano.tickets import JsonObject
+
+BASE: str = 'https://example.atlassian.net'
+
+FIELDS: list[JsonObject] = [
+    {'id': 'summary', 'name': 'Summary'},
+    {'id': 'customfield_10020', 'name': 'Sprint'},
+    {'id': 'customfield_10217', 'name': 'Agent Model'},
+    {'id': 'customfield_10218', 'name': 'Agent Effort'},
+    # A second project's field with the same name, to prove lookup by name.
+    {'id': 'customfield_20217', 'name': 'Agent Model'},
+]
+
+ISSUE: JsonObject = {
+    'key': 'KIZANO-1',
+    'fields': {
+        'summary': 'Parent task',
+        'status': {'name': 'In Progress'},
+        'issuetype': {'name': 'Task'},
+        'parent': None,
+        'assignee': {'displayName': 'Mark Harris'},
+        'reporter': {'displayName': 'Mark Harris'},
+        'labels': ['infrastructure'],
+        'description': 'h2. Goal\nShip it.',
+        'issuelinks': [{
+            'type': {'inward': 'is blocked by', 'outward': 'blocks'},
+            'outwardIssue': {
+                'key': 'KIZANO-9',
+                'fields': {'summary': 'Runner image', 'status': {'name': 'To Do'}},
+            },
+        }],
+        'attachment': [{
+            'id': '10', 'filename': 'run.log', 'size': 9, 'mimeType': 'text/plain',
+            'created': '2026-12-02T10:00:00.000-0600',
+        }],
+        'customfield_10020': [
+            {'name': '2026-NOV', 'state': 'closed'},
+            {'name': '2026-DEC', 'state': 'active'},
+        ],
+        'customfield_10217': None,
+        'customfield_20217': {'value': 'Sonnet'},
+        'customfield_10218': {'value': 'high'},
+    },
+}
+
+SUBTASKS: list[JsonObject] = [
+    {'key': 'KIZANO-2', 'fields': {
+        'summary': 'First', 'status': {'name': 'Done'},
+        'customfield_10217': {'value': 'Haiku'}, 'customfield_10218': None,
+    }},
+    {'key': 'KIZANO-3', 'fields': {
+        'summary': 'Second', 'status': {'name': 'To Do'},
+        'customfield_10217': None, 'customfield_10218': {'value': 'low'},
+    }},
+]
+
+COMMENTS: list[JsonObject] = [{
+    'author': {'displayName': 'kizano-agent'},
+    'created': '2026-12-02T10:05:00.000-0600',
+    'body': 'Run started.',
+}]
+
+
+@pytest.fixture
+def base_url() -> str:
+    return BASE
+
+
+def set_jira_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('ATLASSIAN_BASE_URL', BASE)
+    monkeypatch.setenv('ATLASSIAN_EMAIL', 'bot@example.com')
+    monkeypatch.setenv('ATLASSIAN_API_KEY', 'secret-token')
+
+
+@pytest.fixture
+def jira_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Credentials in the environment. Use it with @pytest.mark.usefixtures('jira_env').'''
+    set_jira_env(monkeypatch)
+
+
+@pytest.fixture
+def jira_site(monkeypatch: pytest.MonkeyPatch) -> Iterator[responses.RequestsMock]:
+    '''A mocked site that serves KIZANO-1. Tests add the write endpoints they exercise.'''
+    set_jira_env(monkeypatch)
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+        mock.get(f'{BASE}/rest/api/2/field', json=FIELDS)
+        mock.get(f'{BASE}/rest/api/2/issue/KIZANO-1', json=ISSUE)
+        mock.get(
+            f'{BASE}/rest/api/2/issue/KIZANO-1/comment',
+            json={'comments': COMMENTS, 'total': len(COMMENTS)},
+        )
+        mock.post(f'{BASE}/rest/api/3/search/jql', json={'issues': SUBTASKS, 'isLast': True})
+        yield mock

@@ -8,6 +8,7 @@ from kizano.tickets.client import (
     JiraHttpError,
     credentials_from_env,
 )
+from kizano.tickets.summary import get_ticket_summary
 from kizano.tickets.types import (
     NA,
     AttachmentSummary,
@@ -32,4 +33,5 @@ __all__ = [
     'SubtaskSummary',
     'TicketSummary',
     'credentials_from_env',
+    'get_ticket_summary',
 ]
