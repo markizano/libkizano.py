@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `jira_tool` with the `get`, `transition`, `comment`, `attach`, and `download` subcommands.
+- `jira_format`, which renders `jira_tool get` output as text.
+- `kizano.tickets.format_ticket()`, `get_ticket_summary()`, and `markdown_to_wiki()`.
+
 ### Breaking changes
 
 - Requires Python 3.12 or later.
