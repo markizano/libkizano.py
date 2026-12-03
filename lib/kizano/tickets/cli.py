@@ -15,7 +15,7 @@ from collections.abc import Callable
 import kizano.logger
 from kizano.tickets.client import JiraClient, JiraConfigError, JiraHttpError, credentials_from_env
 from kizano.tickets.summary import get_ticket_summary
-from kizano.tickets.types import TicketSummary
+from kizano.tickets.types import JsonObject, TicketSummary
 
 WIKI_URL: str = 'https://github.com/markizano/libkizano.py/wiki/jira_tool'
 EXIT_OK: int = 0
@@ -45,6 +45,35 @@ def cmd_get(client: JiraClient, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_transition(client: JiraClient, args: argparse.Namespace) -> int:
+    log: logging.Logger = logging.getLogger('kizano.tickets')
+    issue: JsonObject = client.get_issue(args.key, ['status'])
+    current: str = issue['fields']['status']['name']
+    target: str = args.status.strip()
+    # Retries of the same failure report call this again; landing on the status already held
+    # counts as success so a retry doesn't fail the workflow step.
+    if current.casefold() == target.casefold():
+        log.warning('%s is already in %s; nothing to do', args.key, current)
+        print(json.dumps({'key': args.key, 'from': current, 'to': current}))
+        return EXIT_OK
+    transitions: list[JsonObject] = client.get_transitions(args.key)
+    # Match on the target status, not the transition name: transition names ("Agent Handoff")
+    # change more often than the statuses they lead to.
+    match: JsonObject | None = next(
+        (item for item in transitions if item['to']['name'].casefold() == target.casefold()),
+        None,
+    )
+    if match is None:
+        available: list[str] = sorted({item['to']['name'] for item in transitions})
+        raise CommandError(
+            f'{args.key} can\'t move from {current} to {target}; '
+            f'available statuses: {", ".join(available) or "N/A"}'
+        )
+    client.do_transition(args.key, str(match['id']))
+    print(json.dumps({'key': args.key, 'from': current, 'to': match['to']['name']}))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     epilog: str = f'Docs: {WIKI_URL}'
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -63,6 +92,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     get.add_argument('key', type=issue_key, help='issue key, for example KIZANO-123')
     get.set_defaults(handler=cmd_get)
+
+    transition: argparse.ArgumentParser = commands.add_parser(
+        'transition', help='move an issue to a status', epilog=epilog,
+        description='Move an issue to the named status. Matching ignores case. Exits 0 when the '
+                    'issue is already there, and 1 when no transition leads to that status.',
+    )
+    transition.add_argument('key', type=issue_key, help='issue key')
+    transition.add_argument('status', help='target status name, for example "Ready for Review"')
+    transition.set_defaults(handler=cmd_transition)
 
     return parser
 
