@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 import kizano.logger
+from kizano.tickets.admin import AdminClient, admin_token_from_env, avatar_mime_type
 from kizano.tickets.client import JiraClient, JiraConfigError, JiraHttpError, credentials_from_env
 from kizano.tickets.summary import get_ticket_summary
 from kizano.tickets.types import JsonObject, TicketSummary
@@ -27,8 +28,12 @@ EXIT_FAILURE: int = 1
 EXIT_USAGE: int = 2
 # Validated before use because keys end up in URLs and JQL.
 KEY_PATTERN: re.Pattern[str] = re.compile(r'^[A-Z][A-Z0-9_]*-[0-9]+$')
+# Atlassian account IDs: a legacy hex ID, or a numeric prefix, a colon and a UUID. Validated
+# because the ID goes into a URL path.
+ACCOUNT_ID_PATTERN: re.Pattern[str] = re.compile(r'^[0-9A-Za-z]+(:[0-9A-Fa-f-]+)?$')
 
 Handler = Callable[[JiraClient, argparse.Namespace], int]
+AdminHandler = Callable[[AdminClient, argparse.Namespace], int]
 
 
 class CommandError(Exception):
@@ -41,6 +46,14 @@ def issue_key(value: str) -> str:
     if not KEY_PATTERN.match(key):
         raise argparse.ArgumentTypeError(f'not an issue key: {value!r}')
     return key
+
+
+def account_id(value: str) -> str:
+    '''argparse type for an Atlassian account ID such as 712020:<uuid>.'''
+    account: str = value.strip()
+    if not ACCOUNT_ID_PATTERN.match(account):
+        raise argparse.ArgumentTypeError(f'not an account ID: {value!r}')
+    return account
 
 
 def cmd_get(client: JiraClient, args: argparse.Namespace) -> int:
@@ -147,6 +160,18 @@ def cmd_download(client: JiraClient, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_set_avatar(admin: AdminClient, args: argparse.Namespace) -> int:
+    image: Path = Path(args.image)
+    if not image.is_file():
+        raise CommandError(f'not a file: {image}')
+    mime_type: str | None = avatar_mime_type(image)
+    if mime_type is None:
+        raise CommandError(f'not a PNG, JPEG or GIF image: {image}')
+    admin.set_avatar(args.user_id, image, mime_type)
+    print(json.dumps({'user_id': args.user_id, 'image': str(image)}))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     epilog: str = f'Docs: {WIKI_URL}'
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -205,6 +230,22 @@ def build_parser() -> argparse.ArgumentParser:
     download.add_argument('--force', action='store_true', help='overwrite existing files')
     download.set_defaults(handler=cmd_download)
 
+    # Unsupported Atlassian endpoint: see the kizano.tickets.admin docstring and JRACLOUD-97763.
+    set_avatar: argparse.ArgumentParser = commands.add_parser(
+        'set-avatar', help="set an account's avatar (unsupported Atlassian endpoint)",
+        epilog=epilog,
+        description='Upload an avatar for a service or managed account through an internal '
+                    'Atlassian Administration endpoint that Atlassian does not support; it may '
+                    'stop working without notice (JRACLOUD-97763). Reads ATLASSIAN_ADMIN_TOKEN, '
+                    'an organization admin API key, instead of the Jira credentials.',
+    )
+    set_avatar.add_argument(
+        '--user-id', required=True, type=account_id,
+        help='account ID from Atlassian Administration, for example 712020:<uuid>',
+    )
+    set_avatar.add_argument('--image', required=True, help='PNG, JPEG or GIF file')
+    set_avatar.set_defaults(admin_handler=cmd_set_avatar)
+
     return parser
 
 
@@ -224,8 +265,12 @@ def configure_logging() -> logging.Logger:
 def main(argv: list[str] | None = None, client: JiraClient | None = None) -> int:
     args: argparse.Namespace = build_parser().parse_args(argv)
     log: logging.Logger = configure_logging()
-    handler: Handler = args.handler
+    # Admin commands authenticate with an admin API key and never need the Jira credentials.
+    admin_handler: AdminHandler | None = getattr(args, 'admin_handler', None)
     try:
+        if admin_handler is not None:
+            return admin_handler(AdminClient(admin_token_from_env()), args)
+        handler: Handler = args.handler
         active: JiraClient = client or JiraClient(credentials_from_env())
         return handler(active, args)
     except JiraConfigError as exc:

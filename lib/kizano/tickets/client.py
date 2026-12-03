@@ -88,22 +88,24 @@ def _error_messages(response: requests.Response) -> list[str]:
     return messages
 
 
-class JiraClient:
-    '''Authenticated client for one Jira Cloud site.'''
+class RestClient:
+    '''
+    Shared request, retry and error handling for Atlassian REST APIs. Subclasses set the base URL
+    and how the session authenticates.
+    '''
 
     def __init__(
         self,
-        credentials: JiraCredentials,
+        base_url: str,
         session: requests.Session | None = None,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.base_url: str = credentials.base_url.rstrip('/')
+        self.base_url: str = base_url.rstrip('/')
         self.timeout: float = timeout
         # Injected so tests can skip the retry wait.
         self._sleep: Callable[[float], None] = sleep
         self.session: requests.Session = session or requests.Session()
-        self.session.auth = (credentials.email, credentials.api_key)
         self.session.headers.update({'Accept': 'application/json'})
 
     def _request(
@@ -156,6 +158,20 @@ class JiraClient:
             log.warning('Retry-After %r is not a number of seconds', header, exc_info=True)
             wait = float(2 ** attempt)
         return min(max(wait, 0.0), MAX_RETRY_WAIT_SECONDS)
+
+
+class JiraClient(RestClient):
+    '''Authenticated client for one Jira Cloud site.'''
+
+    def __init__(
+        self,
+        credentials: JiraCredentials,
+        session: requests.Session | None = None,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        super().__init__(credentials.base_url, session, timeout, sleep)
+        self.session.auth = (credentials.email, credentials.api_key)
 
     def field_ids_by_name(self) -> dict[str, list[str]]:
         '''
