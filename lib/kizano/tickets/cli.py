@@ -12,6 +12,7 @@ import os
 import re
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import kizano.logger
@@ -87,6 +88,65 @@ def cmd_comment(client: JiraClient, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_attach(client: JiraClient, args: argparse.Namespace) -> int:
+    paths: list[Path] = [Path(name) for name in args.files]
+    # Check every file first so a typo in the last one doesn't leave a partial upload.
+    missing: list[str] = [str(path) for path in paths if not path.is_file()]
+    if missing:
+        raise CommandError(f'not a file: {", ".join(missing)}')
+    uploaded: list[JsonObject] = []
+    for path in paths:
+        for item in client.add_attachment(args.key, path):
+            uploaded.append({
+                'id': str(item['id']), 'filename': item['filename'], 'size': item.get('size', 0),
+            })
+    print(json.dumps({'key': args.key, 'attachments': uploaded}))
+    return EXIT_OK
+
+
+def _created(item: JsonObject) -> datetime:
+    return datetime.strptime(item['created'], '%Y-%m-%dT%H:%M:%S.%f%z')
+
+
+def _download_plan(
+    attachments: list[JsonObject], name: str | None, output: str | None,
+) -> list[tuple[JsonObject, Path]]:
+    '''Pick the attachments to download and where each one goes.'''
+    # Oldest first, so the newest attachment wins when two share a filename.
+    ordered: list[JsonObject] = sorted(attachments, key=_created)
+    newest: dict[str, JsonObject] = {item['filename']: item for item in ordered}
+    if name is not None:
+        if name not in newest:
+            available: str = ', '.join(sorted(newest)) or 'N/A'
+            raise CommandError(f'no attachment named {name!r}; attachments: {available}')
+        target: Path = Path(output) if output else Path.cwd()
+        destination: Path = target / Path(name).name if target.is_dir() else target
+        return [(newest[name], destination)]
+    directory: Path = Path(output) if output else Path.cwd()
+    if directory.exists() and not directory.is_dir():
+        raise CommandError(f'-o must be a directory when downloading every attachment: {output}')
+    # Path(...).name drops any directory part, so a filename like "../x" can't escape directory.
+    return [(item, directory / Path(item['filename']).name) for item in newest.values()]
+
+
+def cmd_download(client: JiraClient, args: argparse.Namespace) -> int:
+    issue: JsonObject = client.get_issue(args.key, ['attachment'])
+    plan: list[tuple[JsonObject, Path]] = _download_plan(
+        issue['fields'].get('attachment') or [], args.name, args.output,
+    )
+    # Refuse before writing anything, so a clash never leaves a partial download.
+    clashes: list[str] = [str(path) for _, path in plan if path.exists()]
+    if clashes and not args.force:
+        raise CommandError(f'refusing to overwrite (use --force): {", ".join(clashes)}')
+    written: list[str] = []
+    for item, path in plan:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        client.download_attachment(str(item['id']), path)
+        written.append(str(path))
+    print(json.dumps({'key': args.key, 'files': written}))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     epilog: str = f'Docs: {WIKI_URL}'
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -124,6 +184,26 @@ def build_parser() -> argparse.ArgumentParser:
         'file', nargs='?', default='-', help='Markdown file; omit or use - to read stdin',
     )
     comment.set_defaults(handler=cmd_comment)
+
+    attach: argparse.ArgumentParser = commands.add_parser(
+        'attach', help='upload files as attachments', epilog=epilog,
+        description='Upload one or more files to an issue.',
+    )
+    attach.add_argument('key', type=issue_key, help='issue key')
+    attach.add_argument('files', nargs='+', help='files to upload')
+    attach.set_defaults(handler=cmd_attach)
+
+    download: argparse.ArgumentParser = commands.add_parser(
+        'download', help='save attachments locally', epilog=epilog,
+        description='Save every attachment, or the newest one named --name. Without --name, '
+                    '-o is a directory (created if missing). With --name, -o is a file path '
+                    'unless it is an existing directory. Defaults to the current directory.',
+    )
+    download.add_argument('key', type=issue_key, help='issue key')
+    download.add_argument('--name', help='download only the newest attachment with this filename')
+    download.add_argument('-o', '--output', help='destination directory or file')
+    download.add_argument('--force', action='store_true', help='overwrite existing files')
+    download.set_defaults(handler=cmd_download)
 
     return parser
 
