@@ -1,13 +1,12 @@
 [build-system]
-requires = ["setuptools>=80", "wheel", "setuptools-scm>=9"]
+requires = ["setuptools>=84", "wheel", "setuptools-scm>=10"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "kizano"
 dynamic = ["version"]
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 dependencies = [
-  "jira>=3.10.5",
   "PyYAML>=6.0.4",
 ]
 authors = [
@@ -22,7 +21,9 @@ license = "MIT"
 
 classifiers = [
   "Development Status :: 4 - Beta",
-  "Programming Language :: Python"
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
 ]
 
 [project.urls]
@@ -34,15 +35,21 @@ Changelog = "https://github.com/markizano/libkizano.py/blob/master/CHANGELOG.md"
 
 [project.scripts]
 log = "kizano.logger:syslogger"
-jira_format = "kizano.tickets:format_ticket"
-jira_tool = "kizano.tickets:tool"
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.setuptools_scm]
 tag_regex = "^v(?P<version>.+)$"
 version_scheme = "no-guess-dev"
 local_scheme = "node-and-date"
-write_to = "lib/kizano/_version.py"
-write_to_template = "__version__ = \"{version}\"\n"
+version_file = "lib/kizano/_version.py"
+version_file_template = "__version__ = \"{version}\"\n"
 
 [tool.setuptools.package-dir]
 kizano = "lib/kizano"
