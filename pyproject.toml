@@ -7,6 +7,7 @@ name = "kizano"
 dynamic = ["version"]
 requires-python = ">=3.12"
 dependencies = [
+  "mistune>=3.4",
   "PyYAML>=6.0.4",
   "requests>=2.34",
 ]

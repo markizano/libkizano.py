@@ -10,12 +10,15 @@ import json
 import logging
 import os
 import re
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 import kizano.logger
 from kizano.tickets.client import JiraClient, JiraConfigError, JiraHttpError, credentials_from_env
 from kizano.tickets.summary import get_ticket_summary
 from kizano.tickets.types import JsonObject, TicketSummary
+from kizano.tickets.wiki import markdown_to_wiki
 
 WIKI_URL: str = 'https://github.com/markizano/libkizano.py/wiki/jira_tool'
 EXIT_OK: int = 0
@@ -74,6 +77,16 @@ def cmd_transition(client: JiraClient, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_comment(client: JiraClient, args: argparse.Namespace) -> int:
+    source: str = args.file
+    markdown: str = sys.stdin.read() if source == '-' else Path(source).read_text(encoding='utf-8')
+    if not markdown.strip():
+        raise CommandError('the comment is empty')
+    created: JsonObject = client.add_comment(args.key, markdown_to_wiki(markdown))
+    print(json.dumps({'key': args.key, 'comment_id': str(created['id'])}))
+    return EXIT_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     epilog: str = f'Docs: {WIKI_URL}'
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -101,6 +114,16 @@ def build_parser() -> argparse.ArgumentParser:
     transition.add_argument('key', type=issue_key, help='issue key')
     transition.add_argument('status', help='target status name, for example "Ready for Review"')
     transition.set_defaults(handler=cmd_transition)
+
+    comment: argparse.ArgumentParser = commands.add_parser(
+        'comment', help='add a comment written in Markdown', epilog=epilog,
+        description='Convert Markdown to Jira wiki markup and add it as a comment.',
+    )
+    comment.add_argument('key', type=issue_key, help='issue key')
+    comment.add_argument(
+        'file', nargs='?', default='-', help='Markdown file; omit or use - to read stdin',
+    )
+    comment.set_defaults(handler=cmd_comment)
 
     return parser
 

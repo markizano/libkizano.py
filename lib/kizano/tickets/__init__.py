@@ -19,6 +19,7 @@ from kizano.tickets.types import (
     SubtaskSummary,
     TicketSummary,
 )
+from kizano.tickets.wiki import markdown_to_wiki
 
 __all__ = [
     'NA',
@@ -34,4 +35,5 @@ __all__ = [
     'TicketSummary',
     'credentials_from_env',
     'get_ticket_summary',
+    'markdown_to_wiki',
 ]
