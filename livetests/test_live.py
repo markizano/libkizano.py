@@ -44,7 +44,10 @@ def get_ticket(capsys: pytest.CaptureFixture[str], key: str) -> TicketSummary:
 
 def test_live_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     key: str = require_env()
-    marker: str = f'jira_tool live test {uuid.uuid4().hex[:8]}'
+    # The comment check looks for token alone: it's plain hex, so the Markdown to wiki markup
+    # conversion leaves it unchanged, while "jira_tool" around it comes back as "jira\_tool".
+    token: str = uuid.uuid4().hex[:8]
+    marker: str = f'jira_tool live test {token}'
 
     before: TicketSummary = get_ticket(capsys, key)
     assert before['key'] == key
@@ -64,7 +67,8 @@ def test_live_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run_json(capsys, ['attach', key, str(log_file)])
 
     after: TicketSummary = get_ticket(capsys, key)
-    assert any(marker in comment['body'] for comment in after['comments'])
+    bodies: list[str] = [comment['body'] for comment in after['comments']]
+    assert any(token in body for body in bodies), f'no comment holds {token}: {bodies[-3:]}'
     assert any(item['filename'] == 'live.log' for item in after['attachments'])
 
     copy: Path = tmp_path / 'copy.log'
