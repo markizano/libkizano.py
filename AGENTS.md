@@ -36,9 +36,8 @@ Run every command from the repo root.
 ## Tests
 
 - Use pytest. Prefer one flow test per command or public function over coverage of internals.
-- The default test run makes no network calls. Tests that call a real Jira site are skipped
-  unless `ATLASSIAN_BASE_URL`, `ATLASSIAN_EMAIL`, `ATLASSIAN_API_KEY`, and `JIRA_TOOL_TEST_KEY` are
-  set.
+- The default test run makes no network calls. Live Jira tests live in `livetests/`, outside
+  `testpaths`; run them with `uv run pytest livetests`.
 
 ## Releases
 

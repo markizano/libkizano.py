@@ -2,7 +2,6 @@
 import os
 import kizano.logger as logger
 import kizano.utils as utils
-import kizano.tickets as tickets
 getLogger = logger.getLogger
 
 log = logger.getLogger(__name__)
@@ -60,4 +59,4 @@ class Config(object):
 
 def getConfig(): return Config.getConfig()
 
-__all__ = ['getLogger', 'getConfig', 'logger', 'Config', 'tickets', 'utils']
+__all__ = ['getLogger', 'getConfig', 'logger', 'Config', 'utils']
