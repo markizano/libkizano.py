@@ -15,7 +15,7 @@ from kizano.tickets import JsonObject, SubtaskSummary, TicketSummary
 from kizano.tickets.cli import main
 
 REQUIRED: tuple[str, ...] = (
-    'ATLASSIAN_BASE_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY', 'JIRA_TOOL_TEST_KEY',
+    'ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY', 'JIRA_TOOL_TEST_KEY',
 )
 
 

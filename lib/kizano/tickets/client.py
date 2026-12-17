@@ -18,7 +18,9 @@ from kizano.tickets.types import JiraCredentials, JsonObject
 
 log: logging.Logger = logging.getLogger(__name__)
 
-ENV_BASE_URL: str = 'ATLASSIAN_BASE_URL'
+# Where the REST API answers. A scoped token works only through api.atlassian.com, so this can
+# differ from the site address that people open in a browser.
+ENV_API_URL: str = 'ATLASSIAN_API_URL'
 ENV_EMAIL: str = 'ATLASSIAN_EMAIL'
 ENV_API_KEY: str = 'ATLASSIAN_API_KEY'
 
@@ -59,12 +61,12 @@ class JiraHttpError(Exception):
 
 def credentials_from_env() -> JiraCredentials:
     '''Read the credentials from the environment. Raises JiraConfigError naming what's missing.'''
-    names: tuple[str, str, str] = (ENV_BASE_URL, ENV_EMAIL, ENV_API_KEY)
+    names: tuple[str, str, str] = (ENV_API_URL, ENV_EMAIL, ENV_API_KEY)
     missing: list[str] = [name for name in names if not os.environ.get(name)]
     if missing:
         raise JiraConfigError(f'missing environment variables: {", ".join(missing)}')
     return JiraCredentials(
-        base_url=os.environ[ENV_BASE_URL].rstrip('/'),
+        base_url=os.environ[ENV_API_URL].rstrip('/'),
         email=os.environ[ENV_EMAIL],
         api_key=os.environ[ENV_API_KEY],
     )

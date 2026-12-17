@@ -17,7 +17,7 @@ ADMIN_TOKEN: str = 'admin-secret'
 def admin_env(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Only the admin key: set-avatar must work without any Jira credentials.'''
     monkeypatch.setenv('ATLASSIAN_ADMIN_TOKEN', ADMIN_TOKEN)
-    for name in ('ATLASSIAN_BASE_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
+    for name in ('ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
         monkeypatch.delenv(name, raising=False)
 
 

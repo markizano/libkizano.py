@@ -70,10 +70,12 @@ def test_get_reports_jira_errors_on_stderr(
 def test_missing_credentials_exit_2(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    for name in ('ATLASSIAN_BASE_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
+    for name in ('ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
         monkeypatch.delenv(name, raising=False)
+    # The site address must not stand in for the API address: a scoped token fails against it.
+    monkeypatch.setenv('ATLASSIAN_BASE_URL', 'https://example.atlassian.net')
     assert main(['get', 'KIZANO-1']) == 2
-    assert 'ATLASSIAN_BASE_URL' in capsys.readouterr().err
+    assert 'ATLASSIAN_API_URL' in capsys.readouterr().err
 
 
 def test_bad_key_is_a_usage_error() -> None:

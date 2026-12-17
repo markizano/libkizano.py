@@ -73,7 +73,7 @@ def base_url() -> str:
 
 
 def set_jira_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv('ATLASSIAN_BASE_URL', BASE)
+    monkeypatch.setenv('ATLASSIAN_API_URL', BASE)
     monkeypatch.setenv('ATLASSIAN_EMAIL', 'bot@example.com')
     monkeypatch.setenv('ATLASSIAN_API_KEY', 'secret-token')
 
