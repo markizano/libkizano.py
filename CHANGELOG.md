@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- `jira_tool` reads the API address from `ATLASSIAN_API_URL`. It no longer reads
+  `ATLASSIAN_BASE_URL`, which is free to hold the site address for links.
+
+## 1.1.0
+
 ### Added
 
 - `jira_tool` with the `get`, `transition`, `comment`, `attach`, and `download` subcommands.

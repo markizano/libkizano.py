@@ -177,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         prog='jira_tool',
         description='Read and update Jira issues through the REST API. Reads '
-                    'ATLASSIAN_BASE_URL, ATLASSIAN_EMAIL and ATLASSIAN_API_KEY.',
+                    'ATLASSIAN_API_URL, ATLASSIAN_EMAIL and ATLASSIAN_API_KEY.',
         epilog=epilog,
     )
     commands: argparse._SubParsersAction = parser.add_subparsers(

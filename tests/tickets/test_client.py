@@ -29,7 +29,7 @@ def make_client(waits: list[float] | None = None) -> JiraClient:
 def test_credentials_from_env_names_every_missing_variable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv('ATLASSIAN_BASE_URL', f'{BASE}/')
+    monkeypatch.setenv('ATLASSIAN_API_URL', f'{BASE}/')
     monkeypatch.delenv('ATLASSIAN_EMAIL', raising=False)
     monkeypatch.delenv('ATLASSIAN_API_KEY', raising=False)
     with pytest.raises(JiraConfigError) as caught:
