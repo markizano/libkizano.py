@@ -31,3 +31,16 @@ atlassian:
   # Only `jira_tool set-avatar` needs this organization admin API key.
   admin_token: <admin API key>
 ```
+
+To load another project's config, set `KIZANO_PROJECT` to its directory name. It defaults to
+`kizano`, and it applies to every program that calls `getConfig()`. For example, this command reads
+`/etc/kizano-agent-runner/config.yml`, then `~/.config/kizano-agent-runner/config.yml` over it:
+
+```bash
+KIZANO_PROJECT=kizano-agent-runner jira_tool get KIZANO-123
+```
+
+Use a plain directory name, and don't set the variable to an empty value.
+
+For the keys and the API token scopes, see the
+[jira_tool wiki page](https://github.com/markizano/libkizano.py/wiki/jira_tool#configuration).
