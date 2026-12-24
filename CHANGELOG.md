@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 ### Breaking changes
 
@@ -8,7 +8,7 @@
   `~/.config/kizano/config.yml` through `getConfig()`. It no longer reads any `ATLASSIAN_*`
   environment variable:
 
-  | 1.2.0                   | Now                     |
+  | 1.2.0                   | 1.3.0                   |
   | ----------------------- | ----------------------- |
   | `ATLASSIAN_API_URL`     | `atlassian.api_url`     |
   | `ATLASSIAN_EMAIL`       | `atlassian.email`       |
@@ -21,6 +21,8 @@
 
 ### Added
 
+- The `KIZANO_PROJECT` environment variable, which sets the name of the config directory that
+  `getConfig()` reads. It defaults to `kizano`.
 - `Config.getConfigFiles()`, which lists the files that `getConfig()` reads.
 
 ### Fixed
