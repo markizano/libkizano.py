@@ -32,7 +32,8 @@ class Config(object):
     Arrays are appended when encountered.
     '''
 
-    APP_NAME = 'kizano'
+    # Make the app name configurable, but don't allow path injection.
+    APP_NAME = os.path.basename(os.environ.get('KIZANO_PROJECT', 'kizano'))
     __CONFIGCACHE = {}
 
     @staticmethod
