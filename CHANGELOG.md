@@ -4,6 +4,35 @@
 
 ### Breaking changes
 
+- `jira_tool` reads its credentials from the `atlassian` section of `/etc/kizano/config.yml` and
+  `~/.config/kizano/config.yml` through `getConfig()`. It no longer reads any `ATLASSIAN_*`
+  environment variable:
+
+  | 1.2.0                   | Now                     |
+  | ----------------------- | ----------------------- |
+  | `ATLASSIAN_API_URL`     | `atlassian.api_url`     |
+  | `ATLASSIAN_EMAIL`       | `atlassian.email`       |
+  | `ATLASSIAN_API_KEY`     | `atlassian.api_key`     |
+  | `ATLASSIAN_ADMIN_TOKEN` | `atlassian.admin_token` |
+
+  `atlassian.base_url` holds the site address for links. `jira_tool` doesn't read it.
+- `credentials_from_env()` is now `credentials_from_config()`, `admin_token_from_env()` is now
+  `admin_token_from_config()`, and `JiraCredentials.base_url` is now `JiraCredentials.api_url`.
+
+### Added
+
+- `Config.getConfigFiles()`, which lists the files that `getConfig()` reads.
+
+### Fixed
+
+- `getConfig()` no longer logs parts of a config file that it can't parse or merge, because they
+  can hold credentials. It logs the error type and position as a warning.
+- `getConfig()` works when `HOME` isn't set.
+
+## 1.2.0
+
+### Breaking changes
+
 - `jira_tool` reads the API address from `ATLASSIAN_API_URL`. It no longer reads
   `ATLASSIAN_BASE_URL`, which is free to hold the site address for links.
 

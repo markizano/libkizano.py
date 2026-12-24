@@ -6,7 +6,6 @@ v2 accepts and returns wiki markup strings instead of Atlassian Document Format.
 `/rest/api/3/search/jql`, because Jira Cloud removed the classic `/search` endpoints (CHANGE-2046).
 '''
 import logging
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -14,15 +13,14 @@ from typing import Any
 
 import requests
 
-from kizano.tickets.types import JiraCredentials, JsonObject
+# `from kizano import getConfig` fails here: kizano/__init__.py imports this package before it
+# defines getConfig(), so the name is looked up when it's called instead.
+import kizano
+from kizano.tickets.types import AtlassianConfig, JiraCredentials, JsonObject
 
 log: logging.Logger = logging.getLogger(__name__)
 
-# Where the REST API answers. A scoped token works only through api.atlassian.com, so this can
-# differ from the site address that people open in a browser.
-ENV_API_URL: str = 'ATLASSIAN_API_URL'
-ENV_EMAIL: str = 'ATLASSIAN_EMAIL'
-ENV_API_KEY: str = 'ATLASSIAN_API_KEY'
+CONFIG_SECTION: str = 'atlassian'
 
 # Jira Cloud answers 429 when rate limited and 503 when briefly unavailable. Both carry a
 # Retry-After header, so a short bounded retry recovers without failing a CI run.
@@ -37,7 +35,7 @@ MAX_ERROR_TEXT: int = 300
 
 
 class JiraConfigError(Exception):
-    '''Raised when the environment doesn't hold the Jira credentials.'''
+    '''Raised when the configuration doesn't hold the Atlassian credentials.'''
 
 
 class JiraHttpError(Exception):
@@ -59,16 +57,28 @@ class JiraHttpError(Exception):
         return f'{self.method} {self.url} returned HTTP {self.status}: {detail}'
 
 
-def credentials_from_env() -> JiraCredentials:
-    '''Read the credentials from the environment. Raises JiraConfigError naming what's missing.'''
-    names: tuple[str, str, str] = (ENV_API_URL, ENV_EMAIL, ENV_API_KEY)
-    missing: list[str] = [name for name in names if not os.environ.get(name)]
+def atlassian_config(*required: str) -> AtlassianConfig:
+    '''
+    The `atlassian` section of kizano.getConfig(). Raises JiraConfigError naming every required
+    key that's missing and the files that can hold it.
+    '''
+    section: Any = kizano.getConfig().get(CONFIG_SECTION)
+    # A bare `atlassian:` line parses as None; treat it as a section with every key missing.
+    config: AtlassianConfig = section if isinstance(section, dict) else {}
+    missing: list[str] = [f'{CONFIG_SECTION}.{key}' for key in required if not config.get(key)]
     if missing:
-        raise JiraConfigError(f'missing environment variables: {", ".join(missing)}')
+        files: str = ' or '.join(kizano.Config.getConfigFiles())
+        raise JiraConfigError(f'missing configuration: {", ".join(missing)}; set it in {files}')
+    return config
+
+
+def credentials_from_config() -> JiraCredentials:
+    '''Read the credentials from the config. Raises JiraConfigError naming what's missing.'''
+    config: AtlassianConfig = atlassian_config('api_url', 'email', 'api_key')
     return JiraCredentials(
-        base_url=os.environ[ENV_API_URL].rstrip('/'),
-        email=os.environ[ENV_EMAIL],
-        api_key=os.environ[ENV_API_KEY],
+        api_url=config['api_url'].rstrip('/'),
+        email=config['email'],
+        api_key=config['api_key'],
     )
 
 
@@ -172,7 +182,7 @@ class JiraClient(RestClient):
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        super().__init__(credentials.base_url, session, timeout, sleep)
+        super().__init__(credentials.api_url, session, timeout, sleep)
         self.session.auth = (credentials.email, credentials.api_key)
 
     def field_ids_by_name(self) -> dict[str, list[str]]:

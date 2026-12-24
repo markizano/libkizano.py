@@ -1,5 +1,6 @@
 import base64
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -7,12 +8,13 @@ import responses
 from responses import matchers
 
 from kizano.tickets import (
+    AtlassianConfig,
     JiraClient,
     JiraConfigError,
     JiraCredentials,
     JiraHttpError,
     JsonObject,
-    credentials_from_env,
+    credentials_from_config,
 )
 
 BASE: str = 'https://example.atlassian.net'
@@ -26,20 +28,18 @@ def make_client(waits: list[float] | None = None) -> JiraClient:
     return JiraClient(CREDENTIALS, sleep=recorded.append)
 
 
-def test_credentials_from_env_names_every_missing_variable(
-    monkeypatch: pytest.MonkeyPatch,
+def test_credentials_from_config_names_every_missing_key(
+    write_config: Callable[[AtlassianConfig], None],
 ) -> None:
-    monkeypatch.setenv('ATLASSIAN_API_URL', f'{BASE}/')
-    monkeypatch.delenv('ATLASSIAN_EMAIL', raising=False)
-    monkeypatch.delenv('ATLASSIAN_API_KEY', raising=False)
+    write_config({'api_url': f'{BASE}/'})
     with pytest.raises(JiraConfigError) as caught:
-        credentials_from_env()
-    assert 'ATLASSIAN_EMAIL' in str(caught.value)
-    assert 'ATLASSIAN_API_KEY' in str(caught.value)
-    monkeypatch.setenv('ATLASSIAN_EMAIL', EMAIL)
-    monkeypatch.setenv('ATLASSIAN_API_KEY', 'secret-token')
-    credentials: JiraCredentials = credentials_from_env()
-    assert credentials.base_url == BASE
+        credentials_from_config()
+    assert 'atlassian.email, atlassian.api_key' in str(caught.value)
+    assert 'atlassian.api_url' not in str(caught.value)
+    assert 'config.yml' in str(caught.value)
+    write_config({'api_url': f'{BASE}/', 'email': EMAIL, 'api_key': 'secret-token'})
+    credentials: JiraCredentials = credentials_from_config()
+    assert credentials.api_url == BASE
     assert 'secret-token' not in repr(credentials)
 
 

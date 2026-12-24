@@ -1,9 +1,10 @@
 import json
+from collections.abc import Callable
 
 import pytest
 import responses
 
-from kizano.tickets import TicketSummary
+from kizano.tickets import AtlassianConfig, TicketSummary
 from kizano.tickets.cli import main
 
 
@@ -11,7 +12,10 @@ def test_get_prints_the_ticket_summary(
     jira_site: responses.RequestsMock, capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert main(['get', 'kizano-1']) == 0
-    summary: TicketSummary = json.loads(capsys.readouterr().out)
+    captured: pytest.CaptureResult[str] = capsys.readouterr()
+    # Loading the config must not add log lines to a successful run.
+    assert captured.err == ''
+    summary: TicketSummary = json.loads(captured.out)
     assert summary == {
         'key': 'KIZANO-1',
         'summary': 'Parent task',
@@ -48,7 +52,7 @@ def test_get_prints_the_ticket_summary(
     assert search_body['jql'] == 'parent = KIZANO-1 ORDER BY key ASC'
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_get_reports_jira_errors_on_stderr(
     base_url: str, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -68,14 +72,22 @@ def test_get_reports_jira_errors_on_stderr(
 
 
 def test_missing_credentials_exit_2(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    write_config: Callable[[AtlassianConfig], None], capsys: pytest.CaptureFixture[str],
 ) -> None:
-    for name in ('ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
-        monkeypatch.delenv(name, raising=False)
     # The site address must not stand in for the API address: a scoped token fails against it.
-    monkeypatch.setenv('ATLASSIAN_BASE_URL', 'https://example.atlassian.net')
+    write_config({
+        'base_url': 'https://example.atlassian.net', 'email': 'bot@example.com',
+        'api_key': 'secret-token',
+    })
     assert main(['get', 'KIZANO-1']) == 2
-    assert 'ATLASSIAN_API_URL' in capsys.readouterr().err
+    err: str = capsys.readouterr().err
+    assert 'atlassian.api_url' in err
+    assert 'secret-token' not in err
+
+
+def test_missing_config_file_exits_2(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(['get', 'KIZANO-1']) == 2
+    assert 'config.yml' in capsys.readouterr().err
 
 
 def test_bad_key_is_a_usage_error() -> None:

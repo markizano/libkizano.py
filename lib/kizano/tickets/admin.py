@@ -8,26 +8,21 @@ workaround from https://jira.atlassian.com/browse/AX-278. It may change or disap
 notice; when it does, this module is the only place to fix.
 '''
 import mimetypes
-import os
 from pathlib import Path
 from typing import Any
 
 import requests
 
-from kizano.tickets.client import DEFAULT_TIMEOUT_SECONDS, JiraConfigError, RestClient
+from kizano.tickets.client import DEFAULT_TIMEOUT_SECONDS, RestClient, atlassian_config
 
-ENV_ADMIN_TOKEN: str = 'ATLASSIAN_ADMIN_TOKEN'
 ADMIN_GATEWAY_URL: str = 'https://admin.atlassian.com/gateway/api'
 # Avatar formats Atlassian accepts for profile pictures.
 AVATAR_TYPES: frozenset[str] = frozenset({'image/png', 'image/jpeg', 'image/gif'})
 
 
-def admin_token_from_env() -> str:
+def admin_token_from_config() -> str:
     '''The organization admin API key. Raises JiraConfigError when it's missing.'''
-    token: str = os.environ.get(ENV_ADMIN_TOKEN, '')
-    if not token:
-        raise JiraConfigError(f'missing environment variables: {ENV_ADMIN_TOKEN}')
-    return token
+    return atlassian_config('admin_token')['admin_token']
 
 
 def avatar_mime_type(image: Path) -> str | None:

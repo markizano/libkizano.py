@@ -9,7 +9,7 @@ from responses import matchers
 from kizano.tickets.cli import main
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_comment_from_stdin_posts_wiki_markup(
     base_url: str, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -26,7 +26,7 @@ def test_comment_from_stdin_posts_wiki_markup(
     assert json.loads(capsys.readouterr().out) == {'key': 'KIZANO-1', 'comment_id': '10001'}
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_comment_from_file(base_url: str, tmp_path: Path) -> None:
     report: Path = tmp_path / 'report.md'
     report.write_text('Run failed: `exit 1`\n', encoding='utf-8')
@@ -40,7 +40,7 @@ def test_comment_from_file(base_url: str, tmp_path: Path) -> None:
         assert main(['comment', 'KIZANO-1', str(report)]) == 0
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_empty_comment_is_refused(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
 ) -> None:
