@@ -30,8 +30,8 @@ Run every command from the repo root.
 - Never log, print, or put into an exception message a credential, a token, or an
   `Authorization` header. When you report an HTTP error, print only the status code, the URL, and
   the server's error messages.
-- Jira credentials come only from the `ATLASSIAN_API_URL`, `ATLASSIAN_EMAIL`, and
-  `ATLASSIAN_API_KEY` environment variables.
+- Atlassian credentials come only from the `atlassian` section of `kizano.getConfig()`, never from
+  environment variables.
 
 ## Tests
 

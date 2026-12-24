@@ -16,8 +16,13 @@ from datetime import datetime
 from pathlib import Path
 
 import kizano.logger
-from kizano.tickets.admin import AdminClient, admin_token_from_env, avatar_mime_type
-from kizano.tickets.client import JiraClient, JiraConfigError, JiraHttpError, credentials_from_env
+from kizano.tickets.admin import AdminClient, admin_token_from_config, avatar_mime_type
+from kizano.tickets.client import (
+    JiraClient,
+    JiraConfigError,
+    JiraHttpError,
+    credentials_from_config,
+)
 from kizano.tickets.summary import get_ticket_summary
 from kizano.tickets.types import JsonObject, TicketSummary
 from kizano.tickets.wiki import markdown_to_wiki
@@ -176,8 +181,9 @@ def build_parser() -> argparse.ArgumentParser:
     epilog: str = f'Docs: {WIKI_URL}'
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
         prog='jira_tool',
-        description='Read and update Jira issues through the REST API. Reads '
-                    'ATLASSIAN_API_URL, ATLASSIAN_EMAIL and ATLASSIAN_API_KEY.',
+        description='Read and update Jira issues through the REST API. Reads api_url, email and '
+                    'api_key from the atlassian section of ~/.config/kizano/config.yml or '
+                    '/etc/kizano/config.yml.',
         epilog=epilog,
     )
     commands: argparse._SubParsersAction = parser.add_subparsers(
@@ -236,8 +242,9 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=epilog,
         description='Upload an avatar for a service or managed account through an internal '
                     'Atlassian Administration endpoint that Atlassian does not support; it may '
-                    'stop working without notice (JRACLOUD-97763). Reads ATLASSIAN_ADMIN_TOKEN, '
-                    'an organization admin API key, instead of the Jira credentials.',
+                    'stop working without notice (JRACLOUD-97763). Reads admin_token, an '
+                    'organization admin API key, from the atlassian section of config.yml '
+                    'instead of the Jira credentials.',
     )
     set_avatar.add_argument(
         '--user-id', required=True, type=account_id,
@@ -251,15 +258,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 def configure_logging() -> logging.Logger:
     '''Send the kizano.tickets loggers to stderr at $LOG_LEVEL (default WARNING).'''
+    level: str = os.environ.get('LOG_LEVEL', 'WARNING').upper()
+    # getConfig() logs through the kizano logger, which defaults to DEBUG. Without this, every
+    # command prints which config files it loaded.
+    logging.getLogger('kizano').setLevel(level)
     log: logging.Logger = logging.getLogger('kizano.tickets')
     # Replace the handlers on every call: when main() runs twice in one process (tests), this
     # logs each message once, to the current stderr instead of a stale one.
     for handler in list(log.handlers):
         log.removeHandler(handler)
     # Syslog is off: this is a CLI whose errors belong on the caller's stderr.
-    return kizano.logger.getLogger(
-        'kizano.tickets', os.environ.get('LOG_LEVEL', 'WARNING').upper(), use_syslog=False,
-    )
+    return kizano.logger.getLogger('kizano.tickets', level, use_syslog=False)
 
 
 def main(argv: list[str] | None = None, client: JiraClient | None = None) -> int:
@@ -269,9 +278,9 @@ def main(argv: list[str] | None = None, client: JiraClient | None = None) -> int
     admin_handler: AdminHandler | None = getattr(args, 'admin_handler', None)
     try:
         if admin_handler is not None:
-            return admin_handler(AdminClient(admin_token_from_env()), args)
+            return admin_handler(AdminClient(admin_token_from_config()), args)
         handler: Handler = args.handler
-        active: JiraClient = client or JiraClient(credentials_from_env())
+        active: JiraClient = client or JiraClient(credentials_from_config())
         return handler(active, args)
     except JiraConfigError as exc:
         log.exception('jira_tool %s: %s', args.command, exc)

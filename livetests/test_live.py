@@ -1,8 +1,8 @@
 '''
 Live flow against a real Jira site. It sits outside `testpaths`, so `uv run pytest` never collects
-it; run it with `uv run pytest livetests`. It needs the credentials and JIRA_TOOL_TEST_KEY, which
-names a scratch Task with at least one subtask. Each run adds a comment and an attachment to that
-Task and moves it to In Progress and back.
+it; run it with `uv run pytest livetests`. It needs the credentials in config.yml and the
+JIRA_TOOL_TEST_KEY environment variable, which names a scratch Task with at least one subtask. Each
+run adds a comment and an attachment to that Task and moves it to In Progress and back.
 '''
 import json
 import os
@@ -11,19 +11,21 @@ from pathlib import Path
 
 import pytest
 
-from kizano.tickets import JsonObject, SubtaskSummary, TicketSummary
+from kizano.tickets import (
+    JsonObject,
+    SubtaskSummary,
+    TicketSummary,
+    credentials_from_config,
+)
 from kizano.tickets.cli import main
 
-REQUIRED: tuple[str, ...] = (
-    'ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY', 'JIRA_TOOL_TEST_KEY',
-)
 
-
-def require_env() -> str:
+def require_setup() -> str:
     '''The scratch ticket key. Fails loudly, instead of skipping, when the setup is missing.'''
-    missing: list[str] = [name for name in REQUIRED if not os.environ.get(name)]
-    assert not missing, f'live Jira test needs {", ".join(missing)}'
-    return os.environ['JIRA_TOOL_TEST_KEY']
+    credentials_from_config()  # raises JiraConfigError naming what's missing
+    key: str = os.environ.get('JIRA_TOOL_TEST_KEY', '')
+    assert key, 'live Jira test needs JIRA_TOOL_TEST_KEY'
+    return key
 
 
 def run_stdout(capsys: pytest.CaptureFixture[str], argv: list[str]) -> str:
@@ -43,7 +45,7 @@ def get_ticket(capsys: pytest.CaptureFixture[str], key: str) -> TicketSummary:
 
 
 def test_live_flow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    key: str = require_env()
+    key: str = require_setup()
     # The comment check looks for token alone: it's plain hex, so the Markdown to wiki markup
     # conversion leaves it unchanged, while "jira_tool" around it comes back as "jira\_tool".
     token: str = uuid.uuid4().hex[:8]

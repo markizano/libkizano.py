@@ -1,12 +1,21 @@
-'''Shared fixtures: credentials in the environment and a mocked Jira site with one issue.'''
-from collections.abc import Iterator
+'''Shared fixtures: credentials in a config file and a mocked Jira site with one issue.'''
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 import responses
 
-from kizano.tickets import JsonObject
+from kizano import Config
+from kizano.tickets import AtlassianConfig, JsonObject
+from kizano.utils import write_yaml
 
 BASE: str = 'https://example.atlassian.net'
+
+CREDENTIALS: AtlassianConfig = {
+    'email': 'bot@example.com', 'api_url': BASE, 'api_key': 'secret-token',
+}
+
+ConfigWriter = Callable[[AtlassianConfig], None]
 
 FIELDS: list[JsonObject] = [
     {'id': 'summary', 'name': 'Summary'},
@@ -72,22 +81,34 @@ def base_url() -> str:
     return BASE
 
 
-def set_jira_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv('ATLASSIAN_API_URL', BASE)
-    monkeypatch.setenv('ATLASSIAN_EMAIL', 'bot@example.com')
-    monkeypatch.setenv('ATLASSIAN_API_KEY', 'secret-token')
+@pytest.fixture(autouse=True)
+def write_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ConfigWriter]:
+    '''
+    Write the atlassian section of a temporary config file. Autouse, so no test ever reads the
+    real config of the machine it runs on.
+    '''
+    config_file: Path = tmp_path / 'config' / 'config.yml'
+    config_file.parent.mkdir()
+    monkeypatch.setattr(Config, 'getConfigFiles', staticmethod(lambda: [str(config_file)]))
+
+    def write(section: AtlassianConfig) -> None:
+        write_yaml(config_file, {'atlassian': section})
+        Config.clearCache()
+
+    Config.clearCache()
+    yield write
+    Config.clearCache()
 
 
 @pytest.fixture
-def jira_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Credentials in the environment. Use it with @pytest.mark.usefixtures('jira_env').'''
-    set_jira_env(monkeypatch)
+def jira_config(write_config: ConfigWriter) -> None:
+    '''Credentials in the config. Use it with @pytest.mark.usefixtures('jira_config').'''
+    write_config(CREDENTIALS)
 
 
 @pytest.fixture
-def jira_site(monkeypatch: pytest.MonkeyPatch) -> Iterator[responses.RequestsMock]:
+def jira_site(jira_config: None) -> Iterator[responses.RequestsMock]:
     '''A mocked site that serves KIZANO-1. Tests add the write endpoints they exercise.'''
-    set_jira_env(monkeypatch)
     with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
         mock.get(f'{BASE}/rest/api/2/field', json=FIELDS)
         mock.get(f'{BASE}/rest/api/2/issue/KIZANO-1', json=ISSUE)

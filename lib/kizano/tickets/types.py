@@ -14,11 +14,24 @@ NA: str = 'N/A'
 JsonObject = dict[str, Any]
 
 
+class AtlassianConfig(TypedDict, total=False):
+    '''
+    The `atlassian` section of config.yml. A scoped token works only through api.atlassian.com, so
+    api_url can differ from base_url.
+    '''
+
+    email: str
+    base_url: str     # site address that people open in a browser; jira_tool doesn't read it
+    api_url: str      # where the REST API answers
+    api_key: str
+    admin_token: str  # organization admin API key; only `jira_tool set-avatar` reads it
+
+
 @dataclass(frozen=True)
 class JiraCredentials:
     '''Connection settings for one Jira Cloud site.'''
 
-    base_url: str
+    api_url: str
     email: str
     # repr=False keeps the token out of logs and tracebacks that print this object.
     api_key: str = field(repr=False)

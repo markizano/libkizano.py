@@ -20,7 +20,7 @@ def mock_status(mock: responses.RequestsMock, base_url: str, status: str) -> Non
     )
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_transition_matches_the_target_status_ignoring_case(
     base_url: str, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -38,7 +38,7 @@ def test_transition_matches_the_target_status_ignoring_case(
     }
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_transition_to_the_current_status_is_a_no_op(
     base_url: str, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -50,7 +50,7 @@ def test_transition_to_the_current_status_is_a_no_op(
     assert 'already in Needs Human' in captured.err
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_unavailable_transition_lists_the_reachable_statuses(
     base_url: str, capsys: pytest.CaptureFixture[str],
 ) -> None:

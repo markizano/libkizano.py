@@ -1,10 +1,12 @@
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 import responses
 from responses import matchers
 
+from kizano.tickets import AtlassianConfig
 from kizano.tickets.admin import ADMIN_GATEWAY_URL
 from kizano.tickets.cli import main
 
@@ -14,11 +16,9 @@ ADMIN_TOKEN: str = 'admin-secret'
 
 
 @pytest.fixture
-def admin_env(monkeypatch: pytest.MonkeyPatch) -> None:
+def admin_config(write_config: Callable[[AtlassianConfig], None]) -> None:
     '''Only the admin key: set-avatar must work without any Jira credentials.'''
-    monkeypatch.setenv('ATLASSIAN_ADMIN_TOKEN', ADMIN_TOKEN)
-    for name in ('ATLASSIAN_API_URL', 'ATLASSIAN_EMAIL', 'ATLASSIAN_API_KEY'):
-        monkeypatch.delenv(name, raising=False)
+    write_config({'admin_token': ADMIN_TOKEN})
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def avatar(tmp_path: Path) -> Path:
     return image
 
 
-@pytest.mark.usefixtures('admin_env')
+@pytest.mark.usefixtures('admin_config')
 def test_set_avatar_puts_the_image_with_the_admin_key(
     avatar: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -45,7 +45,7 @@ def test_set_avatar_puts_the_image_with_the_admin_key(
     assert json.loads(capsys.readouterr().out) == {'user_id': ACCOUNT_ID, 'image': str(avatar)}
 
 
-@pytest.mark.usefixtures('admin_env')
+@pytest.mark.usefixtures('admin_config')
 def test_set_avatar_errors_never_show_the_admin_key(
     avatar: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -57,15 +57,15 @@ def test_set_avatar_errors_never_show_the_admin_key(
     assert ADMIN_TOKEN not in err
 
 
+@pytest.mark.usefixtures('jira_config')
 def test_set_avatar_needs_the_admin_key(
-    monkeypatch: pytest.MonkeyPatch, avatar: Path, capsys: pytest.CaptureFixture[str],
+    avatar: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
-    monkeypatch.delenv('ATLASSIAN_ADMIN_TOKEN', raising=False)
     assert main(['set-avatar', '--user-id', ACCOUNT_ID, '--image', str(avatar)]) == 2
-    assert 'ATLASSIAN_ADMIN_TOKEN' in capsys.readouterr().err
+    assert 'atlassian.admin_token' in capsys.readouterr().err
 
 
-@pytest.mark.usefixtures('admin_env')
+@pytest.mark.usefixtures('admin_config')
 def test_set_avatar_rejects_files_atlassian_cannot_use(
     tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:

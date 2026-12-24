@@ -23,7 +23,7 @@ def mock_attachments(mock: responses.RequestsMock, base_url: str) -> None:
     )
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_attach_uploads_every_file(
     base_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -42,7 +42,7 @@ def test_attach_uploads_every_file(
     ]
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_attach_checks_every_file_before_uploading(
     tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -53,7 +53,7 @@ def test_attach_checks_every_file_before_uploading(
     assert 'not a file' in capsys.readouterr().err
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_download_all_keeps_the_newest_per_name_inside_the_directory(
     base_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -69,7 +69,7 @@ def test_download_all_keeps_the_newest_per_name_inside_the_directory(
     assert len(json.loads(capsys.readouterr().out)['files']) == 2
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_download_by_name_to_a_file_path(
     base_url: str, tmp_path: Path,
 ) -> None:
@@ -81,7 +81,7 @@ def test_download_by_name_to_a_file_path(
     assert target.read_bytes() == b'new'
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_download_refuses_to_overwrite_without_force(
     base_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -100,7 +100,7 @@ def test_download_refuses_to_overwrite_without_force(
     assert (tmp_path / 'run.log').read_bytes() == b'new'
 
 
-@pytest.mark.usefixtures('jira_env')
+@pytest.mark.usefixtures('jira_config')
 def test_download_unknown_name_lists_the_attachments(
     base_url: str, capsys: pytest.CaptureFixture[str],
 ) -> None:
