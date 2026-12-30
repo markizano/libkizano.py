@@ -1,32 +1,93 @@
-name: Publish to PyPI
+name: Publish release
 
 on:
   push:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
+# Three jobs instead of one, so that if GitHub fails after the upload to PyPI, "Re-run failed jobs"
+# creates the release without uploading again. PyPI refuses a file that it already has.
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          # setuptools-scm needs the tags to work out the version.
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.13'
 
-      - name: Install uv and twine
-        run: pip install uv twine
+      # Before the build, so that a missing changelog stops the run while nothing is published yet.
+      - name: Get the release notes from the changelog
+        run: python .github/scripts/release_notes.py "$GITHUB_REF_NAME" > release-notes.md
+
+      - name: Install uv
+        run: pip install uv
 
       - name: Build package
         run: uv build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+            release-notes.md
+          if-no-files-found: error
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install twine
+        run: pip install twine
 
       - name: Publish to PyPI
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         run: twine upload dist/*
+
+  github:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      # Needed to create a release.
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # If the release exists already, add the files and keep the notes that someone wrote.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+              --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          fi

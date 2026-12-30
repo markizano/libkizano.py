@@ -42,3 +42,7 @@ Run every command from the repo root.
 ## Releases
 
 - Mark tags and publishes releases. Don't create or push tags, and don't change version numbers.
+- Describe each change that users notice under `## Unreleased` in `CHANGELOG.md`. Mark titles that
+  section with the version before he tags.
+- Pushing a `v*` tag runs `.github/workflows/publish.yml`. It publishes to PyPI, then creates a
+  GitHub release with the wheel, the tarball, and that version's section of `CHANGELOG.md`.
