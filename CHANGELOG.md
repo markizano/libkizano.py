@@ -19,6 +19,9 @@
 
 - Syslog works on systemd and macOS. Both listen on a datagram socket, but `getLogger()` tried only
   a stream socket, so each message printed an error to stderr and never arrived.
+- Syslog and stderr get all of a message that is over syslog's size limit, about 64 KB, or 2 KB on
+  macOS. Before, syslog lost the last piece and stderr got only one of the pieces. The limit now
+  counts bytes, so messages with non-ASCII text are split correctly too.
 - The `log` command removes only stderr for `NO_STDERR`, whether or not syslog is available.
 
 ## 1.3.0

@@ -1,6 +1,7 @@
 import io
 import logging
 import socket
+import threading
 from logging.handlers import SysLogHandler
 from pathlib import Path
 
@@ -65,6 +66,39 @@ def test_the_local_socket_works_whatever_its_type(
         assert 'Logging error' not in capsys.readouterr().err
         off: logging.Logger = kizano.logger.getLogger('kizano.test.off', 'INFO', use_syslog=False)
         assert not has_syslog(off)
+
+
+# "é" and the emoji are 2 and 4 bytes long, so an odd limit falls inside a character.
+@pytest.mark.parametrize('limit', [2015, 65502])
+def test_a_long_message_arrives_whole_and_leaves_stderr_alone(
+    limit: int, syslog_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(kizano.logger, 'MAX_SYSLOG_BYTES', limit)
+    message: str = '100% START ' + 'aé😀' * 12000 + ' END'
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as server:
+        server.bind(str(syslog_path))
+        server.settimeout(5)
+        received: list[bytes] = []
+
+        def receive() -> None:
+            while not received or b'ValueError: boom' not in received[-1]:
+                received.append(server.recv(1 << 17))
+        # The socket holds only a few messages, so read while the logger writes.
+        reader: threading.Thread = threading.Thread(target=receive)
+        reader.start()
+        log: logging.Logger = kizano.logger.getLogger(f'kizano.test.long.{limit}', 'INFO')
+        try:
+            raise ValueError('boom')
+        except ValueError:
+            log.exception('%s', message)
+        reader.join(10)
+    assert len(received) > 1
+    assert max(map(len, received)) <= limit
+    pieces: list[str] = [part.decode().rstrip('\0').split('ERROR: ', 1)[1] for part in received]
+    assert ''.join(pieces).startswith(message + '\nTraceback')
+    err: str = capsys.readouterr().err
+    assert message in err and 'ValueError: boom' in err
 
 
 @pytest.fixture

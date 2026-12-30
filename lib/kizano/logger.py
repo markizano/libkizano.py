@@ -1,4 +1,5 @@
 
+import copy
 import os
 import sys
 import socket
@@ -46,21 +47,51 @@ def syslog_target() -> SyslogTarget | None:
         raise ValueError(f'LOG_PROTO must be UDP or TCP, not {protocol!r}')
     return SyslogTarget((host, int(port)), SYSLOG_PROTOCOLS[protocol])
 
+# The most bytes that one syslog message can hold. macOS allows far fewer.
+MAX_SYSLOG_BYTES: int = 2015 if sys.platform == 'darwin' else 65502
+
+# Room for what SysLogHandler adds around the text: the priority, such as "<30>", and a NUL.
+SYSLOG_FRAME_BYTES: int = 8
+
+def split_utf8(text: str, size: int) -> list[str]:
+    '''
+    Split text into pieces of at most size bytes, without cutting a character in half.
+    '''
+    data: bytes = text.encode('utf-8', 'replace')
+    pieces: list[str] = []
+    start: int = 0
+    while start < len(data):
+        end: int = min(start + size, len(data))
+        # A byte of the form 10xxxxxx continues a character, so back up to where that one starts.
+        while end < len(data) and data[end] & 0xC0 == 0x80:
+            end -= 1
+        pieces.append(data[start:end].decode('utf-8'))
+        start = end
+    return pieces
+
 class LocalSyslogHandler(SysLogHandler):
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         '''
-        Takes a log message and breaks it out into multiple messages if it exceeds 64k for syslogger.
-        Overload function since the original will throw an error if message is over the limit.
+        Break a message that is over the limit into several, because syslog rejects or cuts it
+        otherwise. Each piece gets the usual prefix.
         '''
-        maxlen = 2015 if sys.platform == 'darwin' else 65502
-        mesg = record.getMessage()
-        if len(mesg) > maxlen:
-            while len(mesg) > maxlen:
-                record.msg = mesg[0:maxlen]
+        limit: int = MAX_SYSLOG_BYTES - SYSLOG_FRAME_BYTES
+        try:
+            if len(self.format(record).encode('utf-8', 'replace')) <= limit:
                 super().emit(record)
-                mesg = mesg[maxlen:]
-        else:
-            super().emit(record)
+                return
+            # format() above stored the traceback, if there is one, in exc_text.
+            parts: list[str | None] = [record.getMessage(), record.exc_text, record.stack_info]
+            text: str = '\n'.join(part for part in parts if part)
+            # Other handlers get the same record after this one, so change only a copy.
+            piece: logging.LogRecord = copy.copy(record)
+            piece.args = piece.exc_info = piece.exc_text = piece.stack_info = None
+            piece.msg = ''
+            prefix: int = len(self.format(piece).encode('utf-8', 'replace'))
+            for piece.msg in split_utf8(text, limit - prefix):
+                super().emit(piece)
+        except Exception:
+            self.handleError(record)
 
 class TcpSyslogHandler(LocalSyslogHandler):
     '''
