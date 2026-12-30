@@ -1,14 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- `getLogger()` skips syslog when the machine has no local syslog socket (`/dev/log`, or
-  `/var/run/syslog` on macOS). It no longer falls back to UDP on localhost port 514, where messages
-  disappeared unless something was listening. `use_syslog=False` still turns syslog off everywhere.
-- The `log` command ignores `NO_STDERR` when there is no syslog socket, so that messages aren't lost.
-
 ## 1.3.0
 
 ### Breaking changes
