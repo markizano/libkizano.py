@@ -6,6 +6,15 @@ import logging
 from logging.handlers import SysLogHandler
 from typing import Literal, Optional, Union
 
+# Where the local syslog daemon listens: Linux first, then macOS.
+SYSLOG_SOCKETS: tuple[str, ...] = ('/dev/log', '/var/run/syslog')
+
+def syslog_socket() -> str | None:
+    '''
+    The local syslog socket, or None if this machine has none, such as in most containers.
+    '''
+    return next((path for path in SYSLOG_SOCKETS if os.path.exists(path)), None)
+
 class LocalSyslogHandler(SysLogHandler):
     def emit(self, record):
         '''
@@ -29,6 +38,8 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     Also attaches a syslog handler that will handle large strings and stream the message
     to the syslog endpoint.
     @param log_level {enum:string} One of the logger levels.
+    @param use_syslog {bool} Set to False to log only to stderr. When True, syslog is still skipped
+      if the machine has no local syslog socket.
     @return {@logging.getLogger()}
     '''
     log_levels = ['DEBUG', 'INFO', 'WARN', 'WARNING', 'ERROR', 'FATAL', 'CRITICAL']
@@ -46,13 +57,11 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     logging.basicConfig(format=format_str, datefmt='%F %T')
 
     formatter = logging.Formatter(format_str)
-    if use_syslog:
-        if os.path.exists('/dev/log'):
-            syslog_handler = LocalSyslogHandler(address=('/dev/log'), facility=SysLogHandler.LOG_DAEMON, socktype=socket.SOCK_STREAM)
-        elif os.path.exists('/var/run/syslog'):
-            syslog_handler = LocalSyslogHandler(address='/var/run/syslog', facility=SysLogHandler.LOG_DAEMON, socktype=socket.SOCK_STREAM)
-        else: # Use UDP if we can't find a local syslog socket
-            syslog_handler = LocalSyslogHandler(address=('localhost', 514), facility=SysLogHandler.LOG_DAEMON, socktype=socket.SOCK_DGRAM)
+    # Without a local socket there is no syslog. Sending to UDP on localhost instead would discard
+    # every message without an error when nothing listens there.
+    syslog_address: str | None = syslog_socket() if use_syslog else None
+    if syslog_address:
+        syslog_handler = LocalSyslogHandler(address=syslog_address, facility=SysLogHandler.LOG_DAEMON, socktype=socket.SOCK_STREAM)
         syslog_handler.setLevel(log_level)
         syslog_handler.setFormatter(formatter)
 
@@ -64,7 +73,7 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     # Avoid duplicate log messages
     logger.propagate = False
     logger.setLevel(log_level)
-    if use_syslog:
+    if syslog_address:
         logger.addHandler(syslog_handler)
     logger.addHandler(print_handler)
 
@@ -79,7 +88,10 @@ def syslogger():
     '''
     prog = sys.argv[1] or 'log'
     log = getLogger(prog, log_format=os.environ.get('LOG_FORMAT', 'standard'))
-    if 'NO_STDERR' in os.environ:
-        log.removeHandler(log.handlers[1])
+    # Without syslog, stderr is the only output left, so keep it instead of losing the messages.
+    if 'NO_STDERR' in os.environ and syslog_socket():
+        for handler in list(log.handlers):
+            if isinstance(handler, logging.StreamHandler):
+                log.removeHandler(handler)
     for line in sys.stdin:
         log.info(line.strip())
