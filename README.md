@@ -15,7 +15,8 @@ Installing the package (`pip install kizano`, Python 3.12 or later) adds these c
   [jira_tool wiki page](https://github.com/markizano/libkizano.py/wiki/jira_tool).
 - `jira_format`: render `jira_tool get` output as readable text. See the
   [jira_format wiki page](https://github.com/markizano/libkizano.py/wiki/jira_format).
-- `log`: send stdin lines to syslog with ISO 8601 timestamps.
+- `log`: send stdin lines to syslog and stderr with ISO 8601 timestamps. Set `NO_STDERR` to leave
+  out stderr.
 
 ## Configuration
 
@@ -44,3 +45,19 @@ Use a plain directory name, and don't set the variable to an empty value.
 
 For the keys and the API token scopes, see the
 [jira_tool wiki page](https://github.com/markizano/libkizano.py/wiki/jira_tool#configuration).
+
+## Logging
+
+`getLogger(name)` logs to stderr and to syslog. On Linux and macOS it finds the local syslog socket,
+including the systemd journal's. Without one, it logs only to stderr. Pass `use_syslog=False` to
+turn syslog off.
+
+| Variable    | Default | Description                                                        |
+| ----------- | ------- | ------------------------------------------------------------------ |
+| `LOG_LEVEL` | `DEBUG` | Lowest level to log                                                |
+| `LOG_HOST`  | N/A     | Send syslog messages to this host instead of the local socket      |
+| `LOG_PORT`  | `514`   | Port on `LOG_HOST`                                                 |
+| `LOG_PROTO` | `UDP`   | `UDP` or `TCP`                                                     |
+
+If `LOG_HOST` is `localhost`, the local socket is used and the port and protocol are ignored.
+Messages to a log host aren't encrypted.
