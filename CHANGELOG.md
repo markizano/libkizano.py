@@ -2,12 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- `getLogger()` sends syslog messages to the host in `LOG_HOST` instead of the local socket.
+  `LOG_PORT` (default `514`) and `LOG_PROTO` (`UDP` or `TCP`, default `UDP`) set how. If `LOG_HOST`
+  is `localhost`, all three are ignored.
+
 ### Changed
 
-- `getLogger()` skips syslog when the machine has no local syslog socket (`/dev/log`, or
-  `/var/run/syslog` on macOS). It no longer falls back to UDP on localhost port 514, where messages
-  disappeared unless something was listening. `use_syslog=False` still turns syslog off everywhere.
-- The `log` command ignores `NO_STDERR` when there is no syslog socket, so that messages aren't lost.
+- `getLogger()` skips syslog when `LOG_HOST` isn't set and the machine has no local syslog socket
+  (`/dev/log`, or `/var/run/syslog` on macOS). It no longer falls back to UDP on localhost port 514,
+  where messages disappeared unless something was listening. `use_syslog=False` still turns syslog
+  off everywhere.
+
+### Fixed
+
+- Syslog works on systemd and macOS. Both listen on a datagram socket, but `getLogger()` tried only
+  a stream socket, so each message printed an error to stderr and never arrived.
+- The `log` command removes only stderr for `NO_STDERR`, whether or not syslog is available.
 
 ## 1.3.0
 

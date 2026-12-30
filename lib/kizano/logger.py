@@ -4,16 +4,47 @@ import sys
 import socket
 import logging
 from logging.handlers import SysLogHandler
-from typing import Literal, Optional, Union
+from typing import Literal, NamedTuple, Optional, Union
 
-# Where the local syslog daemon listens: Linux first, then macOS.
+# Where the local syslog daemon listens: Linux first, then macOS. On systemd hosts, /dev/log is a
+# link to the journal's socket.
 SYSLOG_SOCKETS: tuple[str, ...] = ('/dev/log', '/var/run/syslog')
 
-def syslog_socket() -> str | None:
+LOCAL_HOSTS: frozenset[str] = frozenset({'', 'localhost', '127.0.0.1', '::1'})
+
+SYSLOG_PROTOCOLS: dict[str, socket.SocketKind] = {
+    'UDP': socket.SOCK_DGRAM,
+    'TCP': socket.SOCK_STREAM,
+}
+
+# Handlers connect when a logger is created, usually at import, so an unreachable log host must not
+# hold up the program for the minutes that the system's own timeout allows.
+TCP_TIMEOUT_SECONDS: float = 5.0
+
+class SyslogTarget(NamedTuple):
+    '''Where to send syslog messages: a socket path, or a (host, port) pair.'''
+    address: str | tuple[str, int]
+    # None tries a datagram socket and then a stream socket. systemd and macOS listen on the first
+    # kind, and syslog-ng can listen on the second.
+    socktype: socket.SocketKind | None
+
+def syslog_target() -> SyslogTarget | None:
     '''
-    The local syslog socket, or None if this machine has none, such as in most containers.
+    The log host that $LOG_HOST, $LOG_PORT (default 514) and $LOG_PROTO (UDP or TCP, default UDP)
+    name. If $LOG_HOST is unset or is this machine, the local syslog socket, or None if there is
+    none, such as in most containers.
     '''
-    return next((path for path in SYSLOG_SOCKETS if os.path.exists(path)), None)
+    host: str = os.getenv('LOG_HOST', '').strip()
+    if host.lower() in LOCAL_HOSTS:
+        path: str | None = next((path for path in SYSLOG_SOCKETS if os.path.exists(path)), None)
+        return SyslogTarget(path, None) if path else None
+    port: str = os.getenv('LOG_PORT') or '514'
+    if not port.isdecimal() or not 0 < int(port) < 65536:
+        raise ValueError(f'LOG_PORT must be a number from 1 to 65535, not {port!r}')
+    protocol: str = (os.getenv('LOG_PROTO') or 'UDP').upper()
+    if protocol not in SYSLOG_PROTOCOLS:
+        raise ValueError(f'LOG_PROTO must be UDP or TCP, not {protocol!r}')
+    return SyslogTarget((host, int(port)), SYSLOG_PROTOCOLS[protocol])
 
 class LocalSyslogHandler(SysLogHandler):
     def emit(self, record):
@@ -31,6 +62,28 @@ class LocalSyslogHandler(SysLogHandler):
         else:
             super().emit(record)
 
+class TcpSyslogHandler(LocalSyslogHandler):
+    '''
+    Syslog over TCP. SysLogHandler never reconnects a TCP socket, so after the log host restarts, a
+    long-running program would lose every message.
+    '''
+    # Newlines separate messages in a TCP stream. rsyslog doesn't accept the default, a NUL.
+    append_nul: bool = False
+
+    def createSocket(self) -> None:
+        self.unixsocket: bool = False
+        self.socket = socket.create_connection(self.address, timeout=TCP_TIMEOUT_SECONDS)
+
+    def format(self, record: logging.LogRecord) -> str:
+        return super().format(record) + '\n'
+
+    def handleError(self, record: logging.LogRecord) -> None:
+        # Without a socket, the next message opens a new one.
+        if self.socket:
+            self.socket.close()
+            self.socket = None
+        super().handleError(record)
+
 def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format: Literal['standard', 'json'] = 'standard', use_syslog: bool = True):
     '''
     Get a logger by the name provided. Set the log_level if you provide the second argument.
@@ -38,8 +91,8 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     Also attaches a syslog handler that will handle large strings and stream the message
     to the syslog endpoint.
     @param log_level {enum:string} One of the logger levels.
-    @param use_syslog {bool} Set to False to log only to stderr. When True, syslog is still skipped
-      if the machine has no local syslog socket.
+    @param use_syslog {bool} Set to False to log only to stderr. When True, syslog_target() decides
+      where the messages go. Syslog is skipped if it finds nowhere to send them.
     @return {@logging.getLogger()}
     '''
     log_levels = ['DEBUG', 'INFO', 'WARN', 'WARNING', 'ERROR', 'FATAL', 'CRITICAL']
@@ -57,13 +110,21 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     logging.basicConfig(format=format_str, datefmt='%F %T')
 
     formatter = logging.Formatter(format_str)
-    # Without a local socket there is no syslog. Sending to UDP on localhost instead would discard
-    # every message without an error when nothing listens there.
-    syslog_address: str | None = syslog_socket() if use_syslog else None
-    if syslog_address:
-        syslog_handler = LocalSyslogHandler(address=syslog_address, facility=SysLogHandler.LOG_DAEMON, socktype=socket.SOCK_STREAM)
-        syslog_handler.setLevel(log_level)
-        syslog_handler.setFormatter(formatter)
+    syslog_handler: LocalSyslogHandler | None = None
+    syslog_error: OSError | None = None
+    target: SyslogTarget | None = syslog_target() if use_syslog else None
+    if target:
+        handler_class: type[LocalSyslogHandler] = (
+            TcpSyslogHandler if target.socktype == socket.SOCK_STREAM else LocalSyslogHandler
+        )
+        try:
+            syslog_handler = handler_class(address=target.address, facility=SysLogHandler.LOG_DAEMON, socktype=target.socktype)
+        except OSError as error:
+            # Most programs create a logger at import. A log host that is down must not stop them.
+            syslog_error = error
+        else:
+            syslog_handler.setLevel(log_level)
+            syslog_handler.setFormatter(formatter)
 
     print_handler = logging.StreamHandler(sys.stderr)
     print_handler.setLevel(log_level)
@@ -73,9 +134,11 @@ def getLogger(name: str, log_level: Optional[Union[str, int]] = None, log_format
     # Avoid duplicate log messages
     logger.propagate = False
     logger.setLevel(log_level)
-    if syslog_address:
+    if syslog_handler:
         logger.addHandler(syslog_handler)
     logger.addHandler(print_handler)
+    if syslog_error:
+        logger.warning('Logging only to stderr, because the log host failed: %s', syslog_error)
 
     return logger
 
@@ -88,8 +151,8 @@ def syslogger():
     '''
     prog = sys.argv[1] or 'log'
     log = getLogger(prog, log_format=os.environ.get('LOG_FORMAT', 'standard'))
-    # Without syslog, stderr is the only output left, so keep it instead of losing the messages.
-    if 'NO_STDERR' in os.environ and syslog_socket():
+    # Without syslog either, the messages go nowhere, and that is what the caller asked for.
+    if 'NO_STDERR' in os.environ:
         for handler in list(log.handlers):
             if isinstance(handler, logging.StreamHandler):
                 log.removeHandler(handler)
