@@ -15,8 +15,7 @@ Installing the package (`pip install kizano`, Python 3.12 or later) adds these c
   [jira_tool wiki page](https://github.com/markizano/libkizano.py/wiki/jira_tool).
 - `jira_format`: render `jira_tool get` output as readable text. See the
   [jira_format wiki page](https://github.com/markizano/libkizano.py/wiki/jira_format).
-- `log`: send stdin lines to syslog with ISO 8601 timestamps. Without a local syslog socket, they go
-  only to stderr.
+- `log`: send stdin lines to syslog with ISO 8601 timestamps.
 
 ## Configuration
 
